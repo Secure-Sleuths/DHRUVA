@@ -1,5 +1,7 @@
 # DHRUVA — Community Edition
 
+[![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Secure-Sleuths/DHRUVA/stats/downloads.json)](https://github.com/Secure-Sleuths/DHRUVA/releases)
+
 **AI-augmented security operations layer for [Wazuh](https://wazuh.com/) SIEM.**
 
 DHRUVA adds a compounding-intelligence layer on top of Wazuh: it auto-triages

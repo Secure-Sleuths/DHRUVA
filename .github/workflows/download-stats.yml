@@ -1,0 +1,101 @@
+# Daily download counter for the README badge.
+#
+# GitHub keeps clone/view traffic for only 14 days, so this job saves it every day
+# to the `stats` branch (history.json) and writes a shields.io endpoint file
+# (downloads.json) = release tarball downloads + daily unique clones, all-time.
+# Checksum (.sha256) files are not counted.
+#
+# Secret TRAFFIC_TOKEN: a fine-grained token for this repo only, with
+# "Administration: Read-only" (GitHub requires it for the traffic API). Without it,
+# the badge counts release downloads only.
+name: download-stats
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-stats
+  cancel-in-progress: false
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the stats branch (create it on the first run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q stats && cd stats
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin stats; then
+            git checkout -q -b stats FETCH_HEAD
+          else
+            git checkout -q --orphan stats
+          fi
+
+      - name: Collect counts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, datetime
+          repo = os.environ["GITHUB_REPOSITORY"]
+          api = f"https://api.github.com/repos/{repo}"
+
+          def get(path, token):
+              req = urllib.request.Request(api + path, headers={
+                  "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                  "X-GitHub-Api-Version": "2022-11-28"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+
+          path = "stats/history.json"
+          hist = json.load(open(path)) if os.path.exists(path) else {"clones": {}, "views": {}}
+
+          releases = get("/releases?per_page=100", os.environ["GH_TOKEN"])
+          dl = {a["name"]: a["download_count"] for r in releases for a in r.get("assets", [])
+                if not a["name"].endswith(".sha256")}
+          hist["release_downloads"] = dl
+          meta = get("", os.environ["GH_TOKEN"])
+          hist["stars"], hist["forks"] = meta["stargazers_count"], meta["forks_count"]
+
+          traffic = os.environ.get("TRAFFIC_TOKEN", "")
+          hist["traffic"] = bool(traffic)
+          if traffic:
+              for kind in ("clones", "views"):
+                  data = get(f"/traffic/{kind}", traffic)
+                  for day in data.get(kind, []):
+                      key = day["timestamp"][:10]
+                      old = hist[kind].get(key, {"count": 0, "uniques": 0})
+                      # A day's numbers only grow while it is inside the 14-day window.
+                      hist[kind][key] = {"count": max(old["count"], day["count"]),
+                                         "uniques": max(old["uniques"], day["uniques"])}
+
+          release_total = sum(dl.values())
+          clone_total = sum(d["uniques"] for d in hist["clones"].values())
+          hist["release_total"], hist["clone_uniques_total"] = release_total, clone_total
+          hist["total"] = release_total + clone_total
+          hist["updated"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+          json.dump(hist, open(path, "w"), indent=1, sort_keys=True)
+          json.dump({"schemaVersion": 1, "label": "downloads", "message": f'{hist["total"]:,}',
+                     "color": "0b7285"}, open("stats/downloads.json", "w"))
+          print("total", hist["total"], "releases", release_total, "clones", clone_total, "traffic", bool(traffic))
+          PY
+
+      - name: Save to the stats branch
+        run: |
+          set -euo pipefail
+          cd stats
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json downloads.json
+          git diff --cached --quiet && { echo "no change"; exit 0; }
+          git commit -q -m "stats: $(date -u +%F)"
+          git push -q origin HEAD:stats

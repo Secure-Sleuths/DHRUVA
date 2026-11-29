@@ -1,0 +1,18 @@
+{
+ "clone_uniques_total": 0,
+ "clones": {},
+ "forks": 2,
+ "release_downloads": {
+  "dhruva-5.0.0-community.tar.gz": 3,
+  "dhruva-5.1.0-source-community.tar.gz": 2,
+  "dhruva-5.3.0-source-community.tar.gz": 2,
+  "dhruva-5.3.1-source-community.tar.gz": 1,
+  "dhruva-5.3.2-source-community.tar.gz": 2
+ },
+ "release_total": 10,
+ "stars": 3,
+ "total": 10,
+ "traffic": false,
+ "updated": "2026-11-29T07:03:46+00:00",
+ "views": {}
+}

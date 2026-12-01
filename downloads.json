@@ -1,1 +1,6 @@
-{"schemaVersion": 1, "label": "downloads", "message": "30", "color": "0b7285"}
+{
+ "color": "0b7285",
+ "label": "downloads",
+ "message": "39",
+ "schemaVersion": 1
+}
